@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swing Gate · Market Lab</title>
+<style>
+:root{--bg:#edf0f3;--card:#fff;--ink:#141a26;--muted:#6b7385;--line:#d9dee6;--green:#18834a;--red:#a52338;--blue:#2456b8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px Inter,system-ui,sans-serif}
+main{max-width:1500px;margin:auto;padding:22px}
+header{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap}
+h1{font-size:30px;line-height:1;margin:0}h1 span{color:var(--green)}
+a{color:var(--blue)}
+.sub,.muted{color:var(--muted)}
+.sub{margin-top:7px;line-height:1.5}
+.toplinks{display:flex;gap:14px;font-size:12px}
+.notice,.market,.card{background:var(--card);border:1px solid var(--line);border-radius:10px}
+.notice{margin:14px 0;padding:10px 13px;color:#6b4e00;background:#fff7e0;border-color:#f1d58a;font-size:12px;line-height:1.5}
+.market{padding:13px 15px;display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.market.on{border-left:5px solid var(--green)}.market.off{border-left:5px solid var(--red)}
+.stats{display:flex;gap:20px;flex-wrap:wrap}
+.stats b{display:block;font:600 16px ui-monospace,monospace;margin-top:3px}
+.filters{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:14px 0}
+.filters input,.filters select,.filters button{min-height:38px;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink);font:inherit;padding:8px 10px}
+.filters input[type=number]{width:125px}
+.filters button{background:#1f6b49;color:white;border:0;font-weight:700;cursor:pointer;padding:8px 16px}
+.filters button:disabled{opacity:.55;cursor:wait}
+.check{display:flex;align-items:center;gap:6px;color:#374151;font-size:12px}
+.state{color:var(--muted);font-size:12px}
+.card{padding:14px;min-width:0}
+.table-wrap{overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{position:sticky;top:0;background:#f7f8fa;color:var(--muted);font-size:10px;letter-spacing:.35px;text-transform:uppercase;text-align:right;padding:8px 7px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:8px 7px;border-bottom:1px solid #edf0f3;text-align:right;white-space:nowrap;font:500 11px ui-monospace,monospace}
+td:first-child,th:first-child,td:nth-child(2),th:nth-child(2),td:last-child,th:last-child{text-align:left}
+td:nth-child(2){font:700 12px Inter,sans-serif}
+tbody tr:hover{background:#f7f9fc}
+.bucket{display:inline-block;border-radius:20px;padding:3px 7px;font:700 10px Inter,sans-serif;background:#e8f6ee;color:#17603a}
+.bucket.dip{background:#fff3dd;color:#8a5700}
+.news{max-width:320px;white-space:normal;line-height:1.45;font:11px Inter,sans-serif}
+.flags{display:block;color:#9b1c2e;font-size:10px;margin-bottom:2px}
+.empty{padding:20px;text-align:center;color:var(--muted);line-height:1.5}
+.error{color:var(--red)}
+.foot{margin-top:12px;color:var(--muted);font-size:11px;line-height:1.5}
+@media(max-width:720px){main{padding:14px}.filters{align-items:flex-start}.news{min-width:220px}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div><h1>SWING <span>GATE</span></h1><div class="sub">Daily trend, momentum, relative strength and delivery-risk screen from <code>swing_gate.py</code>.</div></div>
+    <div class="toplinks"><a href="/">Full Market Lab</a><a href="/lab.html">Swing Lab</a><span id="updated" class="muted">Not scanned</span></div>
+  </header>
+  <div class="notice"><b>Research only · no orders are placed.</b> Prices and screening results can be delayed or wrong. Confirm the latest quote and your risk limits before making any decision. F&amp;O ban status is not available in this feed.</div>
+  <section id="market" class="market"><b>Set the scan options and run a scan.</b></section>
+  <form id="filters" class="filters">
+    <label class="muted" for="pool">Pool</label>
+    <select id="pool">
+      <option value="nifty250" selected>Nifty 250 (Nifty 100 + Midcap 150)</option>
+      <option value="nifty50">Nifty 50</option>
+      <option value="niftynext50">Nifty Next 50</option>
+      <option value="nifty100">Nifty 100</option>
+      <option value="midcap150">Midcap 150</option>
+      <option value="nifty500">Nifty 500</option>
+      <option value="watchlist">Watchlist</option>
+    </select>
+    <label class="muted" for="max-price">Max price ₹</label>
+    <input id="max-price" type="number" min="0" step="50" value="1000" aria-label="Maximum share price">
+    <label class="check"><input id="pass-only" type="checkbox" checked> Passing setups only</label>
+    <label class="check"><input id="strict" type="checkbox"> Strict mode</label>
+    <button id="run" type="submit">Run scan</button>
+    <span id="state" class="state" role="status">Ready</span>
+  </form>
+  <section class="card">
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Bucket</th><th>Symbol</th><th>LTP</th><th>Entry / GTT</th><th>RSI</th><th>ADX</th><th>MACD Δ</th><th>21D</th><th>MC20</th><th>1L Qty</th><th>8K Qty</th><th>Net R:R</th><th>Stop / Target</th><th>News</th></tr></thead>
+        <tbody id="results"><tr><td colspan="14" class="empty">Run a scan to see results.</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+  <div class="foot">Monte Carlo figures are historical resampling estimates, not forecasts. “F&amp;O ban status unavailable” means this page cannot verify whether a symbol is currently restricted. Results depend on available source data and the last completed daily bar.</div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const money = v => v == null ? "–" : Number(v).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
+const signed = v => v == null ? "–" : (v > 0 ? "+" : "") + Number(v).toFixed(2);
+const stockUrl = sym => `/?stock=${encodeURIComponent(sym)}`;
+
+function render(data) {
+  const m = data.market || {};
+  $("market").className = "market " + (m.regime === "RISK-ON" ? "on" : m.regime === "DEFENSIVE" ? "off" : "");
+  $("market").innerHTML = `<b>${esc(m.regime || "Market status unavailable")}</b>
+    <div class="stats"><span class="muted">NIFTY<b>${m.nifty == null ? "–" : Number(m.nifty).toLocaleString("en-IN")}</b></span>
+    <span class="muted">21D return<b>${m.nifty_ret21 == null ? "–" : signed(m.nifty_ret21) + "%"}</b></span>
+    <span class="muted">India VIX<b>${m.vix == null ? "–" : money(m.vix)}</b></span>
+    <span class="muted">Passing rows<b>${data.results.length}</b></span></div>`;
+  $("updated").textContent = `Updated ${new Date(data.updated * 1000).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})} IST`;
+  $("results").innerHTML = data.results.map(r => {
+    const entry = r.bucket === "BUY" ? r.ltp : r.gtt_bid;
+    const cls = r.bucket === "BUY (DIP)" ? "bucket dip" : "bucket";
+    const flags = (r.news_flags || []).join(", ");
+    const news = r.headline ? `<span class="flags">${esc(flags || "Clean")}</span>${esc(r.headline)}` : `<span class="muted">No recent headline</span>`;
+    return `<tr>
+      <td><span class="${cls}">${esc(r.bucket)}</span></td>
+      <td><a href="${stockUrl(r.symbol)}" target="_blank" rel="noopener">${esc(r.symbol)}</a></td>
+      <td>${money(r.ltp)}</td><td>${money(entry)}</td><td>${money(r.rsi14)}</td><td>${money(r.adx14)}</td>
+      <td>${signed(r.macd_diff)}</td><td>${signed(r.ret_21d)}%</td><td>${money(r.mc20_prob)}%</td>
+      <td>${r.qty_1l}</td><td>${esc(r.qty_8k)}</td><td>${money(r.nrr_8k)}</td>
+      <td>${money(r.stop)} / ${money(r.target)}</td><td class="news">${news}</td>
+    </tr>`;
+  }).join("") || `<tr><td colspan="14" class="empty">No stocks passed these settings. Try another pool or turn off “Passing setups only”.</td></tr>`;
+}
+
+$("filters").addEventListener("submit", async event => {
+  event.preventDefault();
+  const button = $("run");
+  button.disabled = true;
+  $("state").className = "state";
+  $("state").textContent = "Scanning… this may take a minute.";
+  $("results").innerHTML = '<tr><td colspan="14" class="empty">Fetching data and screening the selected pool…</td></tr>';
+  const params = new URLSearchParams({
+    pool: $("pool").value,
+    max_price: $("max-price").value || "0",
+    pass_only: $("pass-only").checked ? "1" : "0",
+    strict: $("strict").checked ? "1" : "0"
+  });
+  try {
+    const response = await fetch(`/api/swing-gate?${params}`, {cache:"no-store"});
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+    render(data);
+    $("state").textContent = `${data.results.length} row(s) · ${data.pool}`;
+  } catch (error) {
+    $("market").className = "market";
+    $("market").innerHTML = `<span class="error">${esc(error.message || "Scan failed.")}</span>`;
+    $("results").innerHTML = '<tr><td colspan="14" class="empty">Could not complete the scan. Check the server output and try again.</td></tr>';
+    $("state").className = "state error";
+    $("state").textContent = "Scan failed";
+  } finally {
+    button.disabled = false;
+  }
+});
+</script>
+</body>
+</html>

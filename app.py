@@ -4,6 +4,8 @@ Run ./run.sh, then open http://localhost:8810.
 
 Two data engines run side by side: sm/ (the Smart Money tape) and sx/ (the Sector Map)."""
 import json
+import subprocess
+import sys
 import threading
 import time
 import urllib.parse
@@ -24,6 +26,7 @@ from lab import live as LV
 from lab import swing_live as SW
 from lab import research as RS
 from lab.strategies import STRATEGIES
+import swing_gate as SG
 
 ROOT = Path(__file__).resolve().parent
 PORT = 8810
@@ -239,13 +242,13 @@ def sector_view(name, rng):
     groups = {}
     for r in rows:
         groups.setdefault(r["group"], []).append(r)
-    glist = [{"name": g, "n": len(v), "mid": r2(np.median([r["pct"] for r in v if r["pct"] is not None])), "above50": sum(r["above50"] for r in v),
+    glist = [{"name": g, "n": len(v), "mid": r2(np.median([r["pct"] for r in v if r["pct"] is not None])), "above50": sum(r["above50"] is True for r in v),
               "stocks": sorted(v, key=lambda r: -(r["mcap"] or 0))} for g, v in groups.items()]
     glist.sort(key=lambda g: -sum(r["mcap"] or 0 for r in g["stocks"]))
     if len(glist) > 6:     # small groups fold into one
         rest = [r for g in glist[5:] for r in g["stocks"]]
         glist = glist[:5] + [{"name": "Other index members", "n": len(rest), "mid": r2(np.median([r["pct"] for r in rest])),
-                              "above50": sum(r["above50"] for r in rest), "stocks": rest}]
+                              "above50": sum(r["above50"] is True for r in rest), "stocks": rest}]
     ix = L.index_value(sec["index"])
     rk, vals = ranks_now("today")
     snaps = L.S["day"]["snaps"]
@@ -277,7 +280,7 @@ def sector_view(name, rng):
             "nifty": {"pct": r2(nifty_move("today")), "w1": r2(nifty_move("w1")), "m1": r2(nifty_move("m1")), "m3": r2(nifty_move("m3")), "pe": nifty_pe},
             "rank": rk.get(sec["name"]), "rank_open": rk_open, "n": len(rows), "middle": mid, "groups": glist, "others": others[:14],
             "rank_hist": rank_history(sec["name"]),
-            "inside": {"above50": sum(r["above50"] for r in rows), "above50_wk": wk_above, "rose_week": sum((r["w1"] or 0) > 0 for r in rows),
+            "inside": {"above50": sum(r["above50"] is True for r in rows), "above50_wk": wk_above, "rose_week": sum((r["w1"] or 0) > 0 for r in rows),
                        "near_high": sum(r["near_high"] for r in rows), "busy": sum((r["vol_ratio"] or 0) > 1.5 for r in rows), "n": len(rows)},
             "movers": sorted([r for r in rows if r["w1"] is not None], key=lambda r: -r["w1"])[:6],
             "laggards": sorted([r for r in rows if r["w1"] is not None], key=lambda r: r["w1"])[:4],
@@ -369,6 +372,31 @@ def tick(syms):
     return {"stocks": out, "sectors": ix, "nifty": {"v": r2(n.get("pct")), "last": n.get("last")}, "time": L.S["time"], "market": M.market_status()}
 
 
+def daily_charts():
+    """One-year daily close paths for the stocks in the Smart Money universe."""
+    stocks = []
+    hist = U.U["hist"]
+    live_stocks = F.STATE["stocks"]
+    for sym in F.STATE["meta"]:
+        frame = hist.get(sym)
+        if frame is None or "close" not in frame:
+            continue
+        closes = frame["close"].dropna().tail(252)
+        if closes.empty or closes.iloc[0] <= 0:
+            continue
+        base = float(closes.iloc[0])
+        live = live_stocks.get(sym, {})
+        stocks.append({
+            "sym": sym,
+            "sector": live.get("sector") or F.sector_of(sym, F.STATE["industry"].get(sym, "")),
+            "last_close": r2(closes.iloc[-1]),
+            "asof": str(closes.index[-1].date()),
+            "change_pct": r2((float(closes.iloc[-1]) / base - 1) * 100),
+            "path": [[i, r2((float(value) / base - 1) * 100)] for i, value in enumerate(closes)],
+        })
+    return {"stocks": stocks}
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *a, **k):
         super().__init__(*a, directory=str(ROOT / "web"), **k)
@@ -378,12 +406,16 @@ class Handler(SimpleHTTPRequestHandler):
 
     def send_json(self, obj, code=200):
         body = json.dumps(obj, default=str).encode()
-        self.send_response(code)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        except ConnectionError:
+            # The client may leave while an API response is being sent.
+            pass
 
     def do_GET(self):
         u = urlparse(self.path)
@@ -392,6 +424,8 @@ class Handler(SimpleHTTPRequestHandler):
             # Smart Money
             if u.path == "/api/sm/live":
                 return self.send_json(F.snapshot(paths=q.get("paths", "1") == "1"))
+            if u.path == "/api/sm/daily":
+                return self.send_json(daily_charts())
             if u.path == "/api/sm/chart":
                 return self.send_json(F.chart(q.get("sym", "NIFTY").upper(), q.get("tf", "5m")))
             if u.path == "/api/sm/quote":
@@ -411,6 +445,55 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.send_json({"trades": [], "note": "Index: the intraday system runs on the 5m chart."})
             if u.path == "/api/lab/swing":
                 return self.send_json(SW.summary())
+            if u.path == "/api/swing-gate":
+                pool = q.get("pool", "nifty250")
+                pools = {"watchlist", "nifty50", "niftynext50", "nifty100", "midcap150", "nifty250", "nifty500"}
+                if pool not in pools:
+                    return self.send_json({"error": f"Unsupported pool: {pool}"}, 400)
+                try:
+                    max_price = float(q.get("max_price", "0"))
+                    if not np.isfinite(max_price) or max_price < 0:
+                        raise ValueError
+                except ValueError:
+                    return self.send_json({"error": "max_price must be a non-negative number."}, 400)
+                cmd = [sys.executable, str(ROOT / "swing_gate.py"), "--pool", pool, "--json"]
+                if max_price > 0:
+                    cmd.extend(["--max-price", str(max_price)])
+                if q.get("pass_only", "1") == "1":
+                    cmd.append("--pass-only")
+                if q.get("strict") == "1":
+                    cmd.append("--strict")
+                try:
+                    scan = subprocess.run(
+                        cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                        cwd=ROOT, timeout=300,
+                    )
+                except subprocess.TimeoutExpired:
+                    return self.send_json({"error": "Swing Gate scan timed out after 5 minutes."}, 504)
+                except OSError as e:
+                    return self.send_json({"error": f"Could not start Swing Gate: {e}"}, 500)
+                if scan.returncode != 0:
+                    detail = scan.stderr.strip() or scan.stdout.strip() or "Swing Gate returned an error."
+                    return self.send_json({"error": detail}, 502)
+                try:
+                    results = json.loads(scan.stdout)
+                except json.JSONDecodeError:
+                    return self.send_json({"error": "Swing Gate returned invalid JSON."}, 502)
+                if not isinstance(results, list):
+                    return self.send_json({"error": "Swing Gate returned an unexpected result shape."}, 502)
+                return self.send_json({
+                    "pool": pool, "results": results, "market": SG.fetch_market_regime(), "updated": time.time(),
+                })
+            if u.path == "/api/radar/live":
+                live = SW.STATE["live"]
+                syms = []
+                if live:
+                    syms = list(dict.fromkeys(
+                        [x["sym"] for x in live["signals"] + live["open"] + live["forming"]]
+                    ))[:120]
+                prices = {s: {"ltp": r2(L.price(s).get("ltp")), "pct": r2(L.price(s).get("pct"))} for s in syms}
+                return self.send_json({"live": live, "prices": prices, "telegram": SW.TA.status(),
+                                       "market": M.market_status(), "price_time": L.S["time"]})
             if u.path == "/api/lab/trades":
                 return self.send_json(LV.chart_trades(q.get("sym", "NIFTY").upper(), q.get("tf", "5m"), q.get("strat") or None,
                                                       q.get("trend") or None, q.get("exit") or None))

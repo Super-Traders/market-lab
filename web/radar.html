@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stock Radar · Market Lab</title>
+<style>
+:root{--bg:#edf0f3;--card:#fff;--ink:#141a26;--muted:#6b7385;--line:#d9dee6;--up:#18834a;--red:#a52338;--blue:#2456b8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px Inter,system-ui,sans-serif}
+main{max-width:1100px;margin:auto;padding:22px}
+header{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap}
+h1{font-size:30px;line-height:1;margin:0}h1 span{color:var(--up)}
+a{color:var(--blue)}
+.sub,.muted{color:var(--muted)}
+.sub{margin-top:7px;line-height:1.5}
+.toplinks{display:flex;gap:14px;font-size:12px}
+.market,.card{background:var(--card);border:1px solid var(--line);border-radius:10px}
+.market{margin:16px 0;padding:13px 15px;display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.market.on{border-left:5px solid var(--up)}.market.off{border-left:5px solid var(--red)}
+.stats{display:flex;gap:20px;flex-wrap:wrap}
+.stats b{display:block;font:600 16px ui-monospace,monospace;margin-top:3px}
+.filters{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 14px}
+.filters input,.filters select{min-height:36px;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink);font:inherit;padding:7px 10px}
+.filters input{width:min(280px,100%)}
+.filters select{min-width:170px}
+.filter-count{font-size:12px;color:var(--muted)}
+.sections{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.card{padding:15px;min-width:0}
+h2{font-size:16px;margin:0 0 4px}
+.caption{font-size:12px;color:var(--muted);line-height:1.45}
+.list{margin-top:10px}
+.stock{display:block;padding:10px 2px;border-top:1px solid #edf0f3;color:inherit;text-decoration:none}
+.stock:hover{background:#f7f9fc}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.symbol{font-weight:750}.stock:hover .symbol{text-decoration:underline;color:var(--blue)}.price{font:600 12px ui-monospace,monospace;text-align:right}
+.detail{font:12px ui-monospace,monospace;color:var(--muted);margin-top:5px;line-height:1.6}
+.tag{font-size:10px;font-weight:700;letter-spacing:.4px;border-radius:20px;padding:3px 7px;background:#e8f6ee;color:#17603a;margin-left:6px}
+.tag.trigger{background:#e8efff;color:#244b9a}
+.empty{padding:14px 2px;color:var(--muted);font-size:13px;line-height:1.5}
+.note{margin-top:14px;font-size:12px;line-height:1.5;color:var(--muted)}
+.error{color:var(--red)}
+@media(max-width:720px){main{padding:14px}.sections{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div><h1>STOCK <span>RADAR</span></h1><div class="sub">Daily VCP setups from the Swing Lab scanner. This is a research watchlist, not a trade recommendation.</div></div>
+    <div class="toplinks"><a href="/">Full Market Lab</a><span id="updated" class="muted">Loading…</span></div>
+  </header>
+  <div id="market" class="market"><span>Loading latest scan…</span></div>
+  <div class="filters">
+    <input id="filter-symbol" type="search" placeholder="Filter by symbol…" aria-label="Filter stocks by symbol">
+    <select id="filter-state" aria-label="Filter stocks by status">
+      <option value="all">All statuses</option>
+      <option value="forming">Setups forming</option>
+      <option value="triggered">Triggered signals</option>
+      <option value="open">Active positions</option>
+      <option value="recent">Recently closed</option>
+    </select>
+    <span id="filter-count" class="filter-count"></span>
+  </div>
+  <div class="sections">
+    <section id="forming-card" class="card">
+      <h2>SETUPS FORMING <span id="forming-count" class="muted"></span></h2>
+      <div class="caption">Uptrend, near 52-week highs and a tight 10-day base. Waiting for a close above the trigger with volume confirmation.</div>
+      <div id="forming" class="list"></div>
+    </section>
+    <section id="triggered-card" class="card">
+      <h2>TRIGGERED / ACTIVE <span id="trigger-count" class="muted"></span></h2>
+      <div class="caption">Latest-close signals, open positions, and recently closed trades from the scanner.</div>
+      <div id="triggered" class="list"></div>
+    </section>
+  </div>
+  <div id="telegram" class="note"></div>
+  <div class="note">Prices refresh during market hours; quote feeds may lag and are not tick-level. VCP setups and confirmed triggers refresh after the market close. An intraday price touching the trigger is not a confirmed signal. Telegram messages are sent only for newly detected setups or confirmed signals after the first baseline scan. No orders are placed. Backtests and signals may be wrong or delayed; make your own decisions.</div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const signed = v => v == null ? "–" : (v > 0 ? "+" : "") + v;
+const money = v => v == null ? "–" : "₹" + Number(v).toLocaleString("en-IN");
+const date = t => new Date(t * 1000).toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata",day:"2-digit",month:"short"});
+const stockUrl = sym => `/?stock=${encodeURIComponent(sym)}`;
+let latest;
+
+function render(d) {
+  const live = d.live;
+  if (!live) {
+    $("market").className = "market";
+    $("market").innerHTML = `<span>Scanner is warming up. ${d.market === "open" ? "Live quotes will appear once the first scan finishes." : "Check back after its first scan."}</span>`;
+    return;
+  }
+  $("market").className = "market " + (live.mkt_up ? "on" : "off");
+  $("market").innerHTML = `<b>Market filter ${live.mkt_up ? "ON · new setups allowed" : "OFF · no new buys"}</b>
+    <div class="stats"><span class="muted">NIFTY<b>${money(live.nifty)}</b></span><span class="muted">NIFTY 200-DMA<b>${money(live.nifty_200)}</b></span><span class="muted">Live quote feed<b>${d.market === "open" ? "Market open" : d.market === "pre-open" ? "Pre-open" : "Market closed"}</b></span></div>`;
+  const scanTime = new Date(live.time * 1000).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"});
+  const feedTime = d.price_time ? new Date(d.price_time).toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit",second:"2-digit"}) : "";
+  $("updated").textContent = `Scan ${scanTime} IST${feedTime ? " · feed " + feedTime + " IST" : ""}`;
+  const query = $("filter-symbol").value.trim().toUpperCase();
+  const status = $("filter-state").value;
+  const matches = x => !query || x.sym.toUpperCase().includes(query);
+  const forming = live.forming.filter(matches);
+  const signals = live.signals.filter(matches);
+  const open = live.open.filter(matches);
+  const recent = (live.recent || []).filter(matches);
+  const showForming = status === "all" || status === "forming";
+  const showTriggered = status === "all" || status === "triggered" || status === "open" || status === "recent";
+  $("forming-card").hidden = !showForming;
+  $("triggered-card").hidden = !showTriggered;
+  const prices = d.prices || {};
+  $("forming-count").textContent = `· ${forming.length}`;
+  $("forming").innerHTML = (status === "all" || status === "forming" ? forming : []).map(x => `<a class="stock" href="${stockUrl(x.sym)}" target="_blank" rel="noopener" title="View ${esc(x.sym)} details and chart">
+    ${(() => {
+      const current = prices[x.sym] && prices[x.sym].ltp != null ? prices[x.sym].ltp : x.close;
+      const distance = (x.trigger / current - 1) * 100;
+      const touched = current >= x.trigger;
+      return `<div class="row"><span class="symbol">${esc(x.sym)} ↗ <span class="tag">READY</span>${touched ? '<span class="tag trigger">LEVEL TOUCHED · CLOSE PENDING</span>' : ""}</span><span class="price">${money(current)}</span></div>
+        <div class="detail">${prices[x.sym] && prices[x.sym].ltp != null ? "Live" : "Last close"} · ${signed(distance.toFixed(2))}% to trigger (${money(x.trigger)}) · Close ${money(x.close)}<br>Stop ${money(x.stop)} · Target ${money(x.target)} · Risk ${x.risk_pct}% · RS ${signed(x.rs63)}</div>`;
+    })()}
+    </a>`).join("") || `<div class="empty">${query || status !== "all" ? "No stocks match these filters." : "No setups are currently forming."}</div>`;
+  const rows = (status === "all" || status === "triggered" ? signals : []).map(x => `<a class="stock" href="${stockUrl(x.sym)}" target="_blank" rel="noopener" title="View ${esc(x.sym)} details and chart">
+    <div class="row"><span class="symbol">${esc(x.sym)} ↗ <span class="tag trigger">TRIGGERED</span></span><span class="price">Signal ${money(x.p_in)}</span></div>
+    <div class="detail">Next-open plan · Stop ${money(x.stop)} · Target ${money(x.target)} · RS ${signed(x.rs63)}</div>
+    </a>`)
+    .concat((status === "all" || status === "open" ? open : []).map(x => {
+      const current = prices[x.sym] && prices[x.sym].ltp != null ? prices[x.sym].ltp : x.p_out;
+      return `<a class="stock" href="${stockUrl(x.sym)}" target="_blank" rel="noopener" title="View ${esc(x.sym)} details and chart">
+        <div class="row"><span class="symbol">${esc(x.sym)} ↗ <span class="tag">OPEN</span></span><span class="price">${signed((((current/x.p_in)-1)*100).toFixed(1))}%</span></div>
+        <div class="detail">Since ${date(x.t_in)} · Entry ${money(x.p_in)} · Now ${money(current)} · Stop ${money(x.stop)} · Target ${money(x.target)}</div>
+      </a>`;
+    }))
+    .concat((status === "all" || status === "recent" ? recent : []).map(x => `<a class="stock" href="${stockUrl(x.sym)}" target="_blank" rel="noopener" title="View ${esc(x.sym)} details and chart">
+    <div class="row"><span class="symbol">${esc(x.sym)} ↗ <span class="tag trigger">CLOSED</span></span><span class="price">${signed(x.pct)}% · ${signed(x.R)}R</span></div>
+    <div class="detail">${date(x.t_in)} → ${date(x.t_out)} · ${money(x.p_in)} → ${money(x.p_out)}</div>
+    </a>`));
+  $("trigger-count").textContent = `· ${signals.length} signal · ${open.length} open · ${recent.length} recent`;
+  $("triggered").innerHTML = rows.join("") || `<div class="empty">${query || status !== "all" ? "No stocks match these filters." : "No recent triggers or active positions."}</div>`;
+  const shown = (showForming ? forming.length : 0)
+    + (status === "all" || status === "triggered" ? signals.length : 0)
+    + (status === "all" || status === "open" ? open.length : 0)
+    + (status === "all" || status === "recent" ? recent.length : 0);
+  $("filter-count").textContent = `${shown} ${shown === 1 ? "stock" : "stocks"} shown`;
+  const tg = d.telegram || {};
+  $("telegram").innerHTML = tg.configured
+    ? `Telegram alerts: <b>configured</b>${tg.last_error ? `<div class="error">Latest delivery issue: ${esc(tg.last_error)}</div>` : ""}`
+    : 'Telegram alerts are disabled. Configure both Telegram environment variables as described in README.md.';
+}
+
+let refreshTimer;
+for (const id of ["filter-symbol", "filter-state"]) {
+  $(id).addEventListener(id === "filter-symbol" ? "input" : "change", () => {
+    if (latest) render(latest);
+  });
+}
+async function refresh() {
+  let delay = 30000;
+  try {
+    const response = await fetch("/api/radar/live", {cache:"no-store"});
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = await response.json();
+    latest = data;
+    render(data);
+    if (data.market === "open") delay = 5000;
+  } catch (e) {
+    $("market").className = "market off";
+    $("market").textContent = "Unable to load radar: " + e.message;
+  } finally {
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(refresh, delay);
+  }
+}
+refresh();
+</script>
+</body>
+</html>

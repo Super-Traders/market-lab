@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stock Chart · Market Lab</title>
+<style>
+:root{--bg:#edf0f3;--ink:#141a26;--muted:#6b7385;--line:#d9dee6;--blue:#2456b8}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font:13px Inter,system-ui,sans-serif}
+header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;background:#fff;border-bottom:1px solid var(--line)}
+h1{font-size:17px;margin:0}
+form{display:flex;gap:6px;align-items:center}
+input,button{min-height:34px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink);font:inherit;padding:6px 9px}
+input{width:min(230px,48vw);text-transform:uppercase}
+button{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:650;cursor:pointer}
+a{margin-left:auto;color:var(--blue);text-decoration:none}
+.hint{width:100%;color:var(--muted);font-size:11px}
+.error{color:#b42338;min-height:16px}
+iframe{display:block;width:100%;height:calc(100vh - 81px);min-height:560px;border:0;background:var(--bg)}
+@media(max-width:600px){header{padding:9px 11px}h1{width:100%}a{margin-left:0}.hint{line-height:1.45}iframe{height:calc(100vh - 105px);min-height:540px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>STOCK CHART</h1>
+  <form id="symbol-form">
+    <label for="symbol">Symbol</label>
+    <input id="symbol" name="symbol" autocomplete="off" maxlength="24" required aria-label="Stock or index symbol">
+    <button type="submit">Open chart</button>
+  </form>
+  <a href="/">Full Market Lab</a>
+  <div class="hint">Candles, live price, smart-money structure and zones, liquidity, VWAP, trades and risk levels, plus the stock research note.</div>
+  <div id="error" class="error" role="alert"></div>
+</header>
+<iframe id="chart" title="Interactive Smart Money chart"></iframe>
+<script>
+const params = new URLSearchParams(location.search);
+const input = document.getElementById("symbol");
+const frame = document.getElementById("chart");
+const error = document.getElementById("error");
+
+function openSymbol(value) {
+  const symbol = value.trim().toUpperCase();
+  if (!/^[A-Z0-9^._&-]{1,24}$/.test(symbol)) {
+    error.textContent = "Enter a valid stock or index symbol.";
+    input.focus();
+    return;
+  }
+  error.textContent = "";
+  input.value = symbol;
+  history.replaceState(null, "", "?symbol=" + encodeURIComponent(symbol));
+  frame.src = "/smart.html?chart=" + encodeURIComponent(symbol);
+}
+
+document.getElementById("symbol-form").addEventListener("submit", event => {
+  event.preventDefault();
+  openSymbol(input.value);
+});
+openSymbol(params.get("symbol") || "NIFTY");
+</script>
+</body>
+</html>

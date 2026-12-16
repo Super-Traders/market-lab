@@ -10,6 +10,7 @@ from sm import market as M
 from . import bars as B
 from . import swing as S
 from . import swing_pf as P
+from . import telegram_alerts as TA
 
 CAND = {"strat": "VCP tightening break", "exit": "rr3_40", "k": 10,
         "label": "VCP tightening break · Nifty above 200-DMA · 3R / 40 days",
@@ -138,6 +139,7 @@ def scan(log=print):
     STATE["live"] = {"time": int(time.time()), "nifty": round(float(n.c.iloc[-1]), 1), "nifty_200": round(float(n.sma200.iloc[-1]), 1),
                      "mkt_up": up, "signals": sorted(sig, key=lambda x: -x["rs63"]), "open": sorted(opn, key=lambda x: -x["t_in"]),
                      "forming": sorted(forming, key=lambda x: x["dist_pct"]), "recent": sorted(recent, key=lambda x: -x["t_in"])}
+    TA.process(STATE["live"], log=log)
     log(f"swing scan: {len(forming)} forming, {len(sig)} signals, {len(opn)} open, market {'up' if up else 'down'}")
     return STATE["live"]
 
@@ -219,6 +221,7 @@ def summary():
         except Exception:
             pass
     s["live"] = STATE["live"]
+    s["telegram"] = TA.status()
     s["list"] = list(S.STRATS)
     s["exits"] = EXIT_NAMES
     return s

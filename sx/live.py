@@ -25,6 +25,7 @@ DAYS.mkdir(exist_ok=True)
 S = {"indices": {}, "stocks": {}, "members": {}, "spark": {}, "focus": [], "focus_until": 0, "day": {"snaps": []},
      "time": None, "errors": 0, "slow_until": 0}
 LOCK = threading.Lock()
+_NSE_WARNED = set()
 
 
 def all_indices():
@@ -127,10 +128,22 @@ def run(log=print):
                 last["day"] = today
             live = M.is_open()
             if time.time() - last["idx"] >= (15 if live else 300):
-                S["indices"] = all_indices() or S["indices"]
+                try:
+                    S["indices"] = all_indices() or S["indices"]
+                    _NSE_WARNED.discard("indices")
+                except Exception as e:
+                    if "indices" not in _NSE_WARNED:
+                        log(f"NSE indices unavailable: {e}; using Yahoo data where available")
+                        _NSE_WARNED.add("indices")
                 last["idx"] = time.time()
             if time.time() - last["watch"] >= (15 if live else 300):
-                S["stocks"] = watch("NIFTY 500") or S["stocks"]
+                try:
+                    S["stocks"] = watch("NIFTY 500") or S["stocks"]
+                    _NSE_WARNED.discard("watch")
+                except Exception as e:
+                    if "watch" not in _NSE_WARNED:
+                        log(f"NSE stock list unavailable: {e}; using Yahoo data where available")
+                        _NSE_WARNED.add("watch")
                 last["watch"] = time.time()
             if time.time() - last["members"] >= 3600:
                 mem = {}

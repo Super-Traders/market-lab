@@ -3,22 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Market Lab</title>
+<title>Market Lab - Super Traders</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <style>
 html,body{margin:0;background:#edf0f3}
-.section{display:block}
+.section{display:block;min-width:0}
 .divider{height:1px;background:#d9dee6;margin:8px 22px 6px}
-#disc{position:sticky;top:0;z-index:50;background:#fff7e0;border-bottom:1px solid #f1d58a;color:#6b4e00;font:12px Inter,system-ui,sans-serif;padding:7px 22px;text-align:center}
+#disc{position:sticky;top:0;z-index:50;background:#fff7e0;border-bottom:1px solid #f1d58a;color:#6b4e00;font:12px/1.5 Inter,system-ui,sans-serif;padding:7px 22px;text-align:center}
 #boot{font:13px Inter,system-ui,sans-serif;color:#6b7487;padding:40px;text-align:center}
+@media(max-width:640px){
+  #disc{padding:9px 12px;text-align:left}
+  #disc a{display:inline-block;margin-top:3px}
+  .divider{margin:8px 12px 6px}
+}
 </style>
 </head>
 <body>
 <!-- Each part keeps its own styles and code inside its own shadow root, so the two never clash
      and more parts can be added below the same way. -->
-<div id="disc"><b>Educational software · not investment advice.</b> Everything on this page is computed on your own computer from public data. Patterns and backtests are not recommendations. You are responsible for your own trades.</div>
+<div id="disc"><b>Educational software · not investment advice.</b> Everything on this page is computed on your own computer from public data. Patterns and backtests are not recommendations. You are responsible for your own trades. <a href="/chart.html" target="_blank" rel="noopener">Open standalone Chart</a> · <a href="/swing-gate.html" target="_blank" rel="noopener">Open Swing Gate</a> · <a href="/radar.html" target="_blank" rel="noopener">Open standalone Stock Radar</a> · <a href="/minute.html" target="_blank" rel="noopener">Open all-stock minute charts</a></div>
 <div id="boot">Loading the dashboard…</div>
 <div class="section" id="smart-host"></div>
 <div class="divider"></div>
@@ -50,6 +55,11 @@ async function mount(hostId, url) {
   document.getElementById("boot").remove();
   await mount("sector-host", "/sector.html");
   await mount("lab-host", "/lab.html");
+  const stock = new URLSearchParams(location.search).get("stock");
+  if (stock) {
+    if (typeof window.labShow !== "function") throw new Error("Stock chart is unavailable");
+    window.labShow(stock, "candidate", "1d");
+  }
 })();
 </script>
 </body>

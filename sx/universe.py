@@ -7,6 +7,7 @@ import csv
 import io
 import json
 import time
+import urllib.error
 import urllib.parse
 
 import numpy as np
@@ -84,6 +85,12 @@ def build_classification(log=print):
     for i, s in enumerate(todo):
         try:
             cls[s] = quote(s)
+        except urllib.error.HTTPError as e:
+            if e.code == 403:
+                log(f"classification: NSE quote API returned HTTP 403; keeping {len(cls)} cached records")
+                break
+            time.sleep(2)
+            continue
         except Exception:
             time.sleep(2)
             continue

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Smart Money</title>
+<title>Smart Money -  Super Traders</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
@@ -150,11 +150,38 @@ button.on{background:#eef2ff;border-color:var(--blue);color:var(--blue)}
 .rp-sw.o{background:#eef3fe}.rp-sw.o .h{color:#1d4ed8}.rp-sw.t{background:#fff6e5}.rp-sw.t .h{color:#9a5b00}
 .rp-foot{font-size:10px;color:var(--muted);margin-top:10px;line-height:1.45}
 @media (max-width:1100px){.rp-top{grid-template-columns:1fr 96px}.rp-sc{grid-column:1/-1}.rp-grid{grid-template-columns:1fr}.rp-swot{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){
+  header{padding:10px 12px 6px;gap:8px;flex-wrap:wrap}
+  header .sub{order:3;flex:1 0 100%}
+  main{padding:4px 12px 18px}
+  #stage{height:520px}
+  .chip{padding:1px 3px}
+  .chip .h{gap:2px;font-size:7px;letter-spacing:0}
+  .chip .h span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
+  .tile .lab{display:flex;flex-direction:column;gap:1px;left:2px;top:2px;max-width:calc(100% - 14px);padding:0 2px}
+  .tile .lab b,.tile.big .lab b{font-size:9px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+  .tile .lab span,.tile.big .lab span{font-size:8px}
+  .tile.big .logo,.tile.big .det{display:none}
+  .tile .rk{right:1px;font-size:7px;padding:0 2px}
+  .tile .px{font-size:7px;padding:0 2px}
+  #modal{padding:8px}
+  #modal .box{padding:10px}
+  .mg{grid-template-columns:minmax(0,1fr)}
+  #mcw{height:40vh;min-height:260px}
+  .tctl{margin-left:0;flex-wrap:wrap}
+  .tctl select{max-width:100%}
+}
+.chart-mode, .chart-mode body{min-height:100%;height:100%;overflow:auto}
+.chart-mode header,.chart-mode main,.chart-mode #tip{display:none!important}
+.chart-mode #modal{position:static;inset:auto;display:flex!important;min-height:100vh;background:transparent;padding:0;align-items:stretch;justify-content:stretch}
+.chart-mode #modal .box{width:100%;max-height:none;min-height:100vh;border-radius:0}
+.chart-mode #mx{display:none}
+.chart-mode #mcw{height:min(58vh,620px);min-height:340px}
 
 </style>
 </head>
 <body>
-<header><h1>SMART MONEY</h1><span class="sub">Every F&amp;O stock and NIFTY, BANKNIFTY, SENSEX: displacement, structure, zones and liquidity, live</span>
+<header><h1>SMART MONEY By Super Traders</h1><span class="sub">Every F&amp;O stock and NIFTY, BANKNIFTY, SENSEX: displacement, structure, zones and liquidity, live</span>
   <span class="sp"></span><a href="#sectormap" onclick="document.querySelector('#sector-host').scrollIntoView({behavior:'smooth'});return false">Sector map ↓</a><span class="live" id="live"><span class="dot"></span>LIVE · –</span></header>
 <main>
   <div class="cards" id="cards"></div>
@@ -182,6 +209,9 @@ const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;
 const pc = (x, d = 2) => x == null ? "–" : (x > 0 ? "+" : "") + Number(x).toFixed(d) + "%";
 const C = {up: "#2f9e5f", down: "#d6455d", upL: "#9fd8b5", downL: "#f0a9b5", ink: "#141a26", blue: "#3b5bdb", grid: "#dfe3ea"};
 const NAMES = {NIFTY: "NIFTY", BANKNIFTY: "BANKNIFTY", SENSEX: "SENSEX"};
+const CHART_MODE = new URLSearchParams(location.search).has("chart");
+const CHART_SYMBOL = (new URLSearchParams(location.search).get("chart") || "NIFTY").trim().toUpperCase();
+document.body.classList.toggle("chart-mode", CHART_MODE);
 let D = null, BY = {}, PATHS = {}, LAST_FULL = 0, H = null, G = null;
 const nowMin = () => Math.max(1, Math.min(375, Math.floor((Date.now() / 1000 + 19800) % 86400 / 60) - 555));
 
@@ -223,16 +253,19 @@ function cards() {
 const yScale = v => Math.sign(v) * Math.log1p(Math.abs(v) / .12);
 function geometry() {
   const st = $("stage"), W = st.clientWidth, Hs = st.clientHeight;
-  const tilesW = Math.round(W * .37), wfW = Math.round(W * .065), gap = Math.round(W * .07);
+  const mobile = W <= 640;
+  const tilesW = Math.round(W * (mobile ? .33 : .37));
+  const wfW = Math.round(W * (mobile ? .035 : .065));
+  const gap = Math.round(W * (mobile ? .02 : .07));
   const chartR = W - tilesW - gap - wfW, beadsH = 84;
-  const CH = 118, L = CH + 34, T = beadsH + 16, B = Hs - 18;      // sector chips get their own column on the left
+  const CH = mobile ? 64 : 118, L = CH + (mobile ? 18 : 34), T = beadsH + 16, B = Hs - 18; // reserve less space for side columns on phones
   // the axis follows the day: as far up and down as the stocks went (outliers clipped), zero where it falls
   const vals = D.stocks.map(s => s.from_open).sort((a, b) => a - b), q = f => vals[Math.floor(f * (vals.length - 1))];
   const hiV = Math.max(.4, Math.min(8, q(.985))), loV = Math.min(-.4, Math.max(-8, q(.015)));
   const tTop = yScale(hiV), tBot = yScale(loV), lim = Math.max(hiV, -loV);
   const Y = v => T + (tTop - yScale(Math.max(loV, Math.min(hiV, v)))) / (tTop - tBot) * (B - T);
   const nm = nowMin(), X = m => L + m / nm * (chartR - L);
-  return {W, Hs, L, CH, T, B, chartR, wfL: chartR, wfR: chartR + wfW, tilesL: W - tilesW, tilesW, beadsH, Y, X, lim, hiV, loV, nm};
+  return {W, Hs, L, CH, T, B, chartR, wfL: chartR, wfR: chartR + wfW, tilesL: W - tilesW, tilesW, beadsH, Y, X, lim, hiV, loV, nm, mobile};
 }
 
 // ---------- tiles ----------
@@ -243,20 +276,24 @@ function tileHTML(s, big) {
   const stars = Math.max(1, Math.min(5, Math.ceil(Math.abs(s.disp) / 0.8)));
   const tag = st ? `<span class="tag ${st.dir} ${st.type === "CHoCH" ? "choch" : ""}">${st.type} ${st.dir === "bull" ? "↑" : "↓"}</span>` : "";
   const det = big ? `<div class="det">ST ${st ? `<b class="${st.dir === "bull" ? "up" : "down"}">${st.type} ${st.dir === "bull" ? "↑" : "↓"}</b> ${st.time}` : "–"}${r.ob ? `<br>OB ${Math.abs(r.ob.dist_pct)}% ${r.ob.dist_pct < 0 ? "below" : "above"}` : ""}${r.fvg ? `<br>FVG ${Math.abs(r.fvg.dist_pct)}% ${r.fvg.dist_pct < 0 ? "below" : "above"}` : ""}<br>LIQ ${s.liq && s.liq.length ? `<span style="color:var(--gold)">${s.liq.join(" + ")} swept</span>` : "not swept"}</div>` : "";
+  const label = G.mobile
+    ? `<b>${esc(s.sym)}</b><span class="${s.pct >= 0 ? "up" : "down"}">${pc(s.pct)}</span>`
+    : `${big ? `<span class="logo" style="color:${side === "bull" ? "var(--up)" : "var(--down)"}">${esc(s.sym[0])}</span>` : ""}<b style="display:inline">${esc(s.sym)}</b><br><span class="${s.pct >= 0 ? "up" : "down"}">${pc(s.pct)}</span>${big ? `<br><span class="stars ${side === "bull" ? "up" : "down"}">${"●".repeat(stars)}<span style="opacity:.25">${"●".repeat(5 - stars)}</span></span>` : `<br>${tag}`}`;
   return `<div class="tile ${side} ${big ? "big" : ""}" data-s="${s.sym}" data-k="t:${s.sym}" data-v="${s.ltp}">
-    <canvas></canvas><div class="lab">${big ? `<span class="logo" style="color:${side === "bull" ? "var(--up)" : "var(--down)"}">${esc(s.sym[0])}</span>` : ""}<b style="display:inline">${esc(s.sym)}</b><br><span class="${s.pct >= 0 ? "up" : "down"}">${pc(s.pct)}</span>${big ? `<br><span class="stars ${side === "bull" ? "up" : "down"}">${"●".repeat(stars)}<span style="opacity:.25">${"●".repeat(5 - stars)}</span></span>` : `<br>${tag}`}</div>
+    <canvas></canvas><div class="lab">${label}</div>
     <span class="rk ${side === "bull" ? "up" : "down"}">${String(s.rank).padStart(2, "0")}</span>${big || s.rank <= 7 ? `<span class="px" ${big ? 'style="bottom:46%"' : ""}>${s.ltp.toLocaleString("en-IN", {minimumFractionDigits: 2})}</span>` : ""}${det}</div>`;
 }
 function tiles() {
   const g = G, half = (g.Hs - 6) / 2;
   $("tiles").style.width = g.tilesW + "px";
-  const widths = [1, 1.05, 1.25, 1.6], tot = widths.reduce((a, b) => a + b);
+  const cols = g.mobile ? [[11, 20], [1, 10]] : COLS;
+  const widths = g.mobile ? [1, 1] : [1, 1.05, 1.25, 1.6], tot = widths.reduce((a, b) => a + b);
   for (const [side, el, list] of [["bull", $("hbull"), D.bull], ["bear", $("hbear"), D.bear]]) {
     el.style.top = (side === "bull" ? 0 : half + 6) + "px"; el.style.height = half + "px";
-    el.innerHTML = COLS.map(([a, b], i) => {
+    el.innerHTML = cols.map(([a, b], i) => {
       let ranks = []; for (let r = a; r <= b; r++) ranks.push(r);
       if (side === "bear") ranks.reverse();       // the weakest sit at the bottom, mirroring the strongest at the top
-      return `<div class="col" style="width:${widths[i] / tot * 100}%">${ranks.map(r => tileHTML(BY[list[r - 1]], i === 3)).join("")}</div>`;
+      return `<div class="col" style="width:${widths[i] / tot * 100}%">${ranks.map(r => tileHTML(BY[list[r - 1]], g.mobile ? r <= 3 : i === 3)).join("")}</div>`;
     }).join("");
   }
   document.querySelectorAll(".tile[data-s]").forEach(t => {
@@ -279,6 +316,7 @@ function chips() {
   document.querySelectorAll(".chip").forEach(c => {
     c.onmouseenter = () => setH({type: "sector", key: c.dataset.sec});
     c.onmouseleave = () => setH(null);
+    c.onclick = () => setH(H && H.type === "sector" && H.key === c.dataset.sec ? null : {type: "sector", key: c.dataset.sec});
   });
 }
 
@@ -314,7 +352,10 @@ function draw() {
     const y = g.Y(v); x.beginPath(); x.moveTo(g.L, y); x.lineTo(g.chartR, y); x.stroke(); x.fillText((v > 0 ? "+" : "") + v, g.CH + 6, y + 3);
   });
   for (let m = 45; m < g.nm; m += 60) { const xx = g.X(m); x.beginPath(); x.moveTo(xx, g.T); x.lineTo(xx, g.B); x.stroke(); }
-  [["09:15", 0], ["10:00", 45], ["11:00", 105], ["12:00", 165], ["13:00", 225], ["14:00", 285], ["15:00", 345]].forEach(([t, m]) => { if (m < g.nm - 20) x.fillText(t, g.X(m) - 14, g.Hs - 4); });
+  const timeLabels = g.mobile
+    ? [["09:15", 0], ["12:00", 165], ["15:00", 345]]
+    : [["09:15", 0], ["10:00", 45], ["11:00", 105], ["12:00", 165], ["13:00", 225], ["14:00", 285], ["15:00", 345]];
+  timeLabels.forEach(([t, m]) => { if (m < g.nm - 20) x.fillText(t, g.X(m) - 14, g.Hs - 4); });
   const tnow = new Date().toLocaleTimeString("en-GB", {timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit"});
   x.fillStyle = C.ink; x.fillText(tnow, g.chartR - 16, g.Hs - 4);
   // side bar: green above zero, red below
@@ -437,7 +478,8 @@ function beads() {
     if (!s) return; const xx = X(s.pct);
     x.fillStyle = C.ink; x.beginPath(); x.moveTo(xx, ax - 5); x.lineTo(xx + 5, ax); x.lineTo(xx, ax + 5); x.lineTo(xx - 5, ax); x.fill();
     x.setLineDash([2, 2]); x.strokeStyle = "#9aa2b1"; x.beginPath(); x.moveTo(xx, ax - 6); x.lineTo(xx, 14); x.stroke(); x.setLineDash([]);
-    el.style.left = Math.max(0, Math.min(W - 250, xx - 120)) + "px"; el.style.top = "0px";
+    const labelWidth = g.mobile ? 145 : 250;
+    el.style.left = Math.max(0, Math.min(W - labelWidth, xx - labelWidth / 2)) + "px"; el.style.top = "0px";
     el.innerHTML = `${txt} <b>${esc(s.name)}</b> <span class="${s.pct >= 0 ? "up" : "down"}">${pc(s.pct)}</span> ${arrow}`;
   };
   dia(lag, $("lagl"), "LAGGING SECTOR", '<span class="down">↘</span>'); dia(lead, $("leadl"), '<span class="up">↗</span> LEADING SECTOR', "");
@@ -467,7 +509,7 @@ function nearestLine(mx, my) {
   for (const [sym, pts] of Object.entries(PTS)) for (const p of pts) { if (Math.abs(p[0] - mx) > 7) continue; const d = Math.abs(p[1] - my); if (d < bd) { bd = d; best = sym; } }
   return best;
 }
-$("stage").addEventListener("mousemove", e => {
+$("stage").addEventListener("pointermove", e => {
   if (e.target.closest(".tile") || e.target.closest(".chip")) return;
   const st = $("stage").getBoundingClientRect(), mx = e.clientX - st.left, my = e.clientY - st.top, g = G; if (!g) return;
   let sym = null;
@@ -504,6 +546,14 @@ async function load() {
     D = nd;
     $("live").innerHTML = (D.market === "open" ? '<span class="dot"></span>LIVE · ' : `MARKET ${esc(D.market).toUpperCase()} · `) + new Date(D.time).toLocaleTimeString("en-GB", {timeZone: "Asia/Kolkata"}) + (D.errors ? ' <span class="down">· retrying</span>' : "");
     if (!document.querySelector("#modal[style*=flex]")) render();
+    if (CHART_MODE && !MSYM) {
+      MSYM = CHART_SYMBOL;
+      MTF = isIdx(MSYM) ? "5m" : "1d";
+      $("modal").style.display = "flex";
+      loadChart();
+      clearInterval(MQ);
+      MQ = setInterval(liveCandle, 3000);
+    }
   } catch (e) { $("live").textContent = "server not reachable"; }
 }
 // ---------- the 40 stocks in the tiles: one slow light travels each thread from 09:15 to now, then on along its connector into its tile ----------

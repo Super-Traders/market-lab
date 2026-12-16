@@ -289,7 +289,14 @@ def run(log=print):
         try:
             today = M.now_ist().date()
             if last["day"] != today:
-                STATE["industry"], STATE["meta"] = industries(), fno_list()
+                try:
+                    STATE["industry"] = industries()
+                except Exception as e:
+                    log(f"NSE industry list unavailable: {e}")
+                try:
+                    STATE["meta"] = fno_list()
+                except Exception as e:
+                    log(f"NSE F&O list unavailable: {e}; continuing with Yahoo index data")
                 last.update(day=today, nse=time.time())
                 log(f"{len(STATE['meta'])} F&O stocks; loading daily levels")
                 STATE["daily_idx"] = {}

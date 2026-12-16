@@ -62,6 +62,36 @@ To refresh the history and re-run the backtest, run `install.bat` (Windows) or `
   weaknesses list built from the numbers.
 - **Swing Lab:** a backtest of 23 swing strategies on 5 years of daily data **that you run yourself**, a radar of
   stocks whose pattern is forming, and what kind of stocks the rules worked best in, on your data.
+- **Swing Gate:** an interactive page at `http://localhost:8810/swing-gate.html` for screening a stock pool with
+  `swing_gate.py`. It displays risk levels and news context; it does not place orders.
+- **Stock Radar:** a standalone view at `http://localhost:8810/radar.html` for forming and triggered VCP setups.
+  Optional Telegram alerts are sent when a setup first forms or a new signal triggers; no orders are placed.
+- **All-stock Charts:** a searchable dashboard at `http://localhost:8810/minute.html` showing intraday minute
+  charts and up to one year of daily closing-price history for stocks in the F&O live feed.
+- **Standalone Chart:** `http://localhost:8810/chart.html` opens the Smart Money interactive chart on its own,
+  including the existing chart layers, strategy trades, risk levels and company research note.
+
+### Optional Telegram alerts
+
+Create a Telegram bot, start a chat with it, then set the bot token and chat ID in the environment where Market Lab
+is started. Do not put these values in source files or share them publicly.
+
+**Windows PowerShell**
+```powershell
+$env:MARKET_LAB_TELEGRAM_BOT_TOKEN = "your-bot-token"
+$env:MARKET_LAB_TELEGRAM_CHAT_ID = "your-chat-id"
+.\run.bat
+```
+
+**Mac / Linux**
+```bash
+MARKET_LAB_TELEGRAM_BOT_TOKEN="your-bot-token" \
+MARKET_LAB_TELEGRAM_CHAT_ID="your-chat-id" bash run.sh
+```
+
+Both variables are required. Alerts are disabled if either is missing. The first scanner run records a baseline
+without sending old alerts; later newly forming setups and newly triggered signals are sent once each. Telegram
+delivery requires internet access. This feature only sends informational messages and never places trades.
 
 ## Install (once)
 You need **Python 3.10 or newer** ([python.org/downloads](https://www.python.org/downloads/); on Windows tick
@@ -91,6 +121,8 @@ Refresh the data and backtest any time with `.venv/bin/python -m lab.setup` (Win
 ## Data sources
 NSE's public website (index members, quotes, company filings), Yahoo Finance (price history), Google News RSS
 (headlines) and Wikipedia (company summaries), each fetched politely from your own computer for your own use. Check each source's terms before using the data for anything else.
+If NSE refuses API requests with HTTP 403, Yahoo-powered prices and supported indices can still update; NSE-only
+stock lists, classifications and market breadth may be unavailable until NSE access is restored.
 
 ## License
 MIT. See [LICENSE](LICENSE).
