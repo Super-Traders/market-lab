@@ -14,6 +14,14 @@ form{display:flex;gap:6px;align-items:center}
 input,button{min-height:34px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink);font:inherit;padding:6px 9px}
 input{width:min(230px,48vw);text-transform:uppercase}
 button{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:650;cursor:pointer}
+.symbol-field{position:relative}
+#suggestions{position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:5;display:none;max-height:300px;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:7px;box-shadow:0 8px 24px rgba(20,26,38,.16)}
+#suggestions.open{display:block}
+#suggestions button{display:flex;width:100%;justify-content:space-between;gap:12px;border:0;border-radius:0;background:#fff;color:var(--ink);text-align:left;font-weight:400}
+#suggestions button:hover,#suggestions button:focus-visible{background:#eef3fb;outline:none}
+.suggestion-symbol{font-weight:700}
+.suggestion-name{color:var(--muted);text-align:right}
+.selected-stock{color:var(--muted);font-size:11px}
 a{margin-left:auto;color:var(--blue);text-decoration:none}
 .hint{width:100%;color:var(--muted);font-size:11px}
 .error{color:#b42338;min-height:16px}
@@ -26,9 +34,13 @@ iframe{display:block;width:100%;height:calc(100vh - 81px);min-height:560px;borde
   <h1>STOCK CHART</h1>
   <form id="symbol-form">
     <label for="symbol">Symbol</label>
-    <input id="symbol" name="symbol" autocomplete="off" maxlength="24" required aria-label="Stock or index symbol">
+    <div class="symbol-field">
+      <input id="symbol" name="symbol" autocomplete="off" maxlength="40" required aria-label="Stock or index symbol" aria-autocomplete="list" aria-controls="suggestions" aria-expanded="false">
+      <div id="suggestions" role="listbox"></div>
+    </div>
     <button type="submit">Open chart</button>
   </form>
+  <div id="selected-stock" class="selected-stock" aria-live="polite"></div>
   <a href="/">Full Market Lab</a>
   <div class="hint">Candles, live price, smart-money structure and zones, liquidity, VWAP, trades and risk levels, plus the stock research note.</div>
   <div id="error" class="error" role="alert"></div>
@@ -39,8 +51,18 @@ const params = new URLSearchParams(location.search);
 const input = document.getElementById("symbol");
 const frame = document.getElementById("chart");
 const error = document.getElementById("error");
+const suggestions = document.getElementById("suggestions");
+const selectedStock = document.getElementById("selected-stock");
+const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
+let suggestionTimer, suggestionSeq = 0;
 
-function openSymbol(value) {
+function hideSuggestions() {
+  suggestions.classList.remove("open");
+  suggestions.innerHTML = "";
+  input.setAttribute("aria-expanded", "false");
+}
+
+function openSymbol(value, name = "") {
   const symbol = value.trim().toUpperCase();
   if (!/^[A-Z0-9^._&-]{1,24}$/.test(symbol)) {
     error.textContent = "Enter a valid stock or index symbol.";
@@ -49,10 +71,65 @@ function openSymbol(value) {
   }
   error.textContent = "";
   input.value = symbol;
+  selectedStock.textContent = name ? `${symbol} · ${name}` : "";
+  hideSuggestions();
   history.replaceState(null, "", "?symbol=" + encodeURIComponent(symbol));
   frame.src = "/smart.html?chart=" + encodeURIComponent(symbol);
 }
 
+async function findStocks(query) {
+  const seq = ++suggestionSeq;
+  try {
+    const response = await fetch("/api/search?q=" + encodeURIComponent(query), {cache: "no-store"});
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const results = await response.json();
+    if (!Array.isArray(results)) throw new Error("Unexpected search response");
+    if (seq !== suggestionSeq) return;
+    const stocks = results.filter(result => result.type === "stock");
+    suggestions.innerHTML = stocks.length ? stocks.map(stock => `
+      <button type="button" role="option" data-symbol="${esc(stock.sym)}" data-name="${esc(stock.name || "")}">
+        <span class="suggestion-symbol">${esc(stock.sym)}</span>
+        <span class="suggestion-name">${esc(stock.name || "Stock")}</span>
+      </button>`).join("") : '<div class="suggestion-name" style="padding:9px 10px">No matching stocks</div>';
+    suggestions.classList.add("open");
+    input.setAttribute("aria-expanded", "true");
+  } catch (e) {
+    if (seq !== suggestionSeq) return;
+    hideSuggestions();
+    error.textContent = `Stock suggestions unavailable (${e.message}); you can still enter a symbol.`;
+  }
+}
+
+input.addEventListener("input", () => {
+  clearTimeout(suggestionTimer);
+  suggestionSeq++;
+  error.textContent = "";
+  selectedStock.textContent = "";
+  const query = input.value.trim();
+  if (!query) { hideSuggestions(); return; }
+  suggestionTimer = setTimeout(() => findStocks(query), 240);
+});
+input.addEventListener("keydown", event => {
+  if (event.key === "Escape") hideSuggestions();
+  if (event.key === "ArrowDown" && !suggestions.hidden) {
+    const first = suggestions.querySelector("button");
+    if (first) { event.preventDefault(); first.focus(); }
+  }
+});
+suggestions.addEventListener("click", event => {
+  const option = event.target.closest("button[data-symbol]");
+  if (option) openSymbol(option.dataset.symbol, option.dataset.name);
+});
+suggestions.addEventListener("keydown", event => {
+  if (!["ArrowDown", "ArrowUp"].includes(event.key)) return;
+  const options = [...suggestions.querySelectorAll("button[data-symbol]")];
+  const current = options.indexOf(document.activeElement);
+  const next = event.key === "ArrowDown" ? Math.min(current + 1, options.length - 1) : Math.max(current - 1, 0);
+  if (options[next]) { event.preventDefault(); options[next].focus(); }
+});
+document.addEventListener("click", event => {
+  if (!event.target.closest(".symbol-field")) hideSuggestions();
+});
 document.getElementById("symbol-form").addEventListener("submit", event => {
   event.preventDefault();
   openSymbol(input.value);
