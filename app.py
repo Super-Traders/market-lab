@@ -4,6 +4,7 @@ Run ./run.sh, then open http://localhost:8810.
 
 Two data engines run side by side: sm/ (the Smart Money tape) and sx/ (the Sector Map)."""
 import json
+import os
 import subprocess
 import sys
 import threading
@@ -29,7 +30,7 @@ from lab.strategies import STRATEGIES
 import swing_gate as SG
 
 ROOT = Path(__file__).resolve().parent
-PORT = 8810
+PORT = int(os.environ.get("PORT", "8810"))
 _C = {}
 
 
@@ -559,5 +560,5 @@ def boot():
 
 if __name__ == "__main__":
     boot()
-    print(f"Market LAB: http://localhost:{PORT}", flush=True)
-    ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+    print(f"Market LAB listening on 0.0.0.0:{PORT}", flush=True)
+    ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()

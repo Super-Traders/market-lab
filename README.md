@@ -118,6 +118,21 @@ backtest. It takes 10-20 minutes the first time.
 Then open **http://localhost:8810** (it opens by itself). Keep the window running while you use it.
 Refresh the data and backtest any time with `.venv/bin/python -m lab.setup` (Windows: `.venv\Scripts\python -m lab.setup`).
 
+## Deploy on Render
+
+The repository includes a Render Blueprint in `render.yaml`. The service runs the existing full dashboard from
+`app.py`; Render supplies its listening port through the `PORT` environment variable.
+
+1. Push the repository to GitHub.
+2. In the [Render Dashboard](https://dashboard.render.com/), choose **New → Blueprint** and connect this repository.
+3. Review the `market-lab` web service from `render.yaml`, then apply the Blueprint.
+4. Open the service's `onrender.com` URL after the first deploy finishes.
+
+The included Blueprint uses Render's Free plan. Free web services can sleep when idle and have an ephemeral
+filesystem. The app's `data/` directory is git-ignored, so cached market history and journal files are rebuilt
+or lost on restarts/redeploys; use a paid service with a persistent disk if that state must survive. First startup
+also has to fetch its public market data, and NSE/Yahoo availability may affect which dashboard data loads.
+
 ## Data sources
 NSE's public website (index members, quotes, company filings), Yahoo Finance (price history), Google News RSS
 (headlines) and Wikipedia (company summaries), each fetched politely from your own computer for your own use. Check each source's terms before using the data for anything else.
